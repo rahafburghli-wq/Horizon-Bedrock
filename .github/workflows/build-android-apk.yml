@@ -11,7 +11,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "Horizon-Bedrock-v0.3.0.zip"
+      - "source/Horizon-Bedrock-v0.3.0-build.tar.xz"
 
 permissions:
   contents: read
@@ -26,19 +26,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Check out source archive
+      - name: Check out Horizon source bundle
         uses: actions/checkout@v4
 
-      - name: Verify source archive exists
+      - name: Extract Rust and Android project
         run: |
-          test -f Horizon-Bedrock-v0.3.0.zip
-          unzip -tq Horizon-Bedrock-v0.3.0.zip
-
-      - name: Extract project
-        run: |
-          unzip -q Horizon-Bedrock-v0.3.0.zip
-          test -f Horizon-Bedrock/Cargo.toml
-          test -f Horizon-Bedrock/android/settings.gradle.kts
+          mkdir -p "$RUNNER_TEMP/horizon-source"
+          tar -xJf source/Horizon-Bedrock-v0.3.0-build.tar.xz -C "$RUNNER_TEMP/horizon-source"
+          test -f "$RUNNER_TEMP/horizon-source/Cargo.toml"
+          test -f "$RUNNER_TEMP/horizon-source/android/settings.gradle.kts"
+          echo "HORIZON_SOURCE=$RUNNER_TEMP/horizon-source" >> "$GITHUB_ENV"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -62,9 +59,9 @@ jobs:
         run: cargo install cargo-ndk --locked
 
       - name: Build native Rust library
-        working-directory: Horizon-Bedrock
         shell: bash
         run: |
+          cd "$HORIZON_SOURCE"
           FEATURES="gles"
           if [[ "${{ inputs.enable_vulkan }}" == "true" ]]; then
             FEATURES="gles,vulkan"
@@ -78,12 +75,13 @@ jobs:
           gradle-version: "8.7"
 
       - name: Package debug APK
-        working-directory: Horizon-Bedrock
-        run: gradle --no-daemon -p android :app:assembleDebug
+        run: |
+          cd "$HORIZON_SOURCE"
+          gradle --no-daemon -p android :app:assembleDebug
 
       - name: Verify APK output
         run: |
-          APK="Horizon-Bedrock/android/app/build/outputs/apk/debug/app-debug.apk"
+          APK="$HORIZON_SOURCE/android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           mkdir -p dist
           cp "$APK" dist/Horizon-Bedrock-0.3.0-android-arm64-debug.apk
