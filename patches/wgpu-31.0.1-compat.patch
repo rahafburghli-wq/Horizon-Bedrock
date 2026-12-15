@@ -1,0 +1,45 @@
+--- a/crates/horizon-render/src/lib.rs
++++ b/crates/horizon-render/src/lib.rs
+@@ -185,6 +185,8 @@
+                 power_preference: wgpu::PowerPreference::HighPerformance,
+                 force_fallback_adapter: false,
+                 compatible_surface: Some(&surface),
++                // Do not bucket hardware limits; this is a native trusted client.
++                apply_limit_buckets: false,
+             })
+             .await
+         {
+@@ -194,6 +196,7 @@
+                     power_preference: wgpu::PowerPreference::LowPower,
+                     force_fallback_adapter: false,
+                     compatible_surface: Some(&surface),
++                    apply_limit_buckets: false,
+                 })
+                 .await
+                 .map_err(|low_power_error| {
+@@ -262,7 +265,7 @@
+         });
+         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+             label: Some("Horizon terrain pipeline layout"),
+-            bind_group_layouts: &[&camera_layout],
++            bind_group_layouts: &[Some(&camera_layout)],
+             immediate_size: 0,
+         });
+         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+@@ -307,7 +310,7 @@
+             depth_stencil: Some(wgpu::DepthStencilState {
+                 format: DEPTH_FORMAT,
+                 depth_write_enabled: Some(true),
+-                depth_compare: wgpu::CompareFunction::LessEqual,
++                depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                 stencil: wgpu::StencilState::default(),
+                 bias: wgpu::DepthBiasState::default(),
+             }),
+@@ -569,6 +572,7 @@
+         format: DEPTH_FORMAT,
+         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+         view_formats: &[],
++        texture_binding_view_dimension: None,
+     });
+     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+     (texture, view)
