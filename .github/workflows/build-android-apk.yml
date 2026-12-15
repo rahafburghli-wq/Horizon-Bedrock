@@ -75,19 +75,27 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
-
-      - name: Build native Rust library
+      - name: Build native Rust library with Android NDK
         shell: bash
         run: |
+          set -euo pipefail
           cd "$HORIZON_SOURCE"
+          TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          ANDROID_CLANG="$TOOLCHAIN/aarch64-linux-android26-clang"
+          test -x "$ANDROID_CLANG"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_CLANG"
+          export CC_aarch64_linux_android="$ANDROID_CLANG"
+          export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
           FEATURES="gles"
           if [[ "${{ inputs.enable_vulkan }}" == "true" ]]; then
             FEATURES="gles,vulkan"
           fi
-          cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build \
-            -p horizon-app --lib --release --no-default-features --features "$FEATURES"
+          cargo build --manifest-path "$HORIZON_SOURCE/Cargo.toml" \
+            --target aarch64-linux-android --release -p horizon-app --lib \
+            --no-default-features --features "$FEATURES"
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/libhorizon_app.so \
+            android/app/src/main/jniLibs/arm64-v8a/libhorizon_app.so
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
