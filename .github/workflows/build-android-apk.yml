@@ -39,6 +39,7 @@ jobs:
           tar -xJf source/Horizon-Bedrock-v0.3.0-build.tar.xz -C "$RUNNER_TEMP/horizon-source"
           test -f "$RUNNER_TEMP/horizon-source/Cargo.toml"
           test -f "$RUNNER_TEMP/horizon-source/android/settings.gradle.kts"
+          patch --directory="$RUNNER_TEMP/horizon-source" -p1 < patches/wgpu-31.0.1-compat.patch
           echo "HORIZON_SOURCE=$RUNNER_TEMP/horizon-source" >> "$GITHUB_ENV"
 
       - name: Set up Java
