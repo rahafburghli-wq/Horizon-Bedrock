@@ -1,0 +1,98 @@
+name: Build Horizon Bedrock Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      enable_vulkan:
+        description: "Also compile the optional Vulkan backend (GLES remains enabled)"
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches: [main]
+    paths:
+      - "Horizon-Bedrock-v0.3.0.zip"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: horizon-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android-arm64:
+    name: Build ARM64 Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source archive
+        uses: actions/checkout@v4
+
+      - name: Verify source archive exists
+        run: |
+          test -f Horizon-Bedrock-v0.3.0.zip
+          unzip -tq Horizon-Bedrock-v0.3.0.zip
+
+      - name: Extract project
+        run: |
+          unzip -q Horizon-Bedrock-v0.3.0.zip
+          test -f Horizon-Bedrock/Cargo.toml
+          test -f Horizon-Bedrock/android/settings.gradle.kts
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.1.12297006"
+
+      - name: Set up Rust for Android ARM64
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build native Rust library
+        working-directory: Horizon-Bedrock
+        shell: bash
+        run: |
+          FEATURES="gles"
+          if [[ "${{ inputs.enable_vulkan }}" == "true" ]]; then
+            FEATURES="gles,vulkan"
+          fi
+          cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build \
+            -p horizon-app --lib --release --no-default-features --features "$FEATURES"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Package debug APK
+        working-directory: Horizon-Bedrock
+        run: gradle --no-daemon -p android :app:assembleDebug
+
+      - name: Verify APK output
+        run: |
+          APK="Horizon-Bedrock/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          mkdir -p dist
+          cp "$APK" dist/Horizon-Bedrock-0.3.0-android-arm64-debug.apk
+          sha256sum dist/Horizon-Bedrock-0.3.0-android-arm64-debug.apk
+
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Horizon-Bedrock-0.3.0-Android-ARM64-APK
+          path: dist/Horizon-Bedrock-0.3.0-android-arm64-debug.apk
+          if-no-files-found: error
+          retention-days: 30
